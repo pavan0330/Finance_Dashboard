@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance Dashboard</title>
+
+<style>
+:root {
+    --bg: #f4f6f9;
+    --card: rgba(255,255,255,0.7);
+    --text: #111;
+}
+
+.dark {
+    --bg: #0f172a;
+    --card: rgba(30,41,59,0.6);
+    --text: #fff;
+}
+
+body {
+    margin: 0;
+    font-family: 'Segoe UI';
+    background: var(--bg);
+    color: var(--text);
+}
+
+
+.card {
+    backdrop-filter: blur(10px);
+    background: var(--card);
+    border-radius: 15px;
+    padding: 20px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+    animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+    from {opacity:0; transform: translateY(10px);}
+    to {opacity:1;}
+}
+
+
+header {
+    display: flex;
+    justify-content: space-between;
+    padding: 15px;
+}
+
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(200px,1fr));
+    gap: 15px;
+    padding: 20px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+td, th {
+    padding: 10px;
+}
+
+
+button {
+    padding: 6px 10px;
+    border: none;
+    cursor: pointer;
+    border-radius: 5px;
+}
+
+.btn-danger { background: red; color: white; }
+.btn-edit { background: orange; color: white; }
+
+canvas {
+    max-width: 300px;
+    margin: auto;
+    display: block;
+}
+
+
+@media(max-width:600px){
+    .grid { grid-template-columns:1fr; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>💰 Finance Dashboard</h2>
+    <div>
+        <select id="role">
+            <option value="viewer">Viewer</option>
+            <option value="admin">Admin</option>
+        </select>
+        <button onclick="toggleDark()">🌙</button>
+    </div>
+</header>
+
+<div class="grid">
+    <div class="card"><h3>Balance</h3><h2 id="balance"></h2></div>
+    <div class="card"><h3>Income</h3><h2 id="income"></h2></div>
+    <div class="card"><h3>Expense</h3><h2 id="expense"></h2></div>
+</div>
+
+<div class="grid">
+    <div class="card">
+        <h3>Spending Breakdown</h3>
+        <canvas id="pieChart"></canvas>
+    </div>
+
+    <div class="card">
+        <h3>Insights</h3>
+        <p id="insights"></p>
+    </div>
+</div>
+
+<div class="card" style="margin:20px;">
+    <input id="search" placeholder="Search">
+    <select id="filter">
+        <option value="all">All</option>
+        <option value="income">Income</option>
+        <option value="expense">Expense</option>
+    </select>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Type</th>
+                <th id="actions">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+    </table>
+</div>
+
+<div id="adminPanel" class="card" style="margin:20px; display:none;">
+    <h3>Add / Edit Transaction</h3>
+    <input id="date" type="date">
+    <input id="category" placeholder="Category">
+    <input id="amount" placeholder="Amount">
+    <select id="type">
+        <option value="income">Income</option>
+        <option value="expense">Expense</option>
+    </select>
+    <button onclick="saveTransaction()">Save</button>
+</div>
+
+<script>
+let editIndex = null;
+
+let data = JSON.parse(localStorage.getItem("finance")) || [];
+
+function saveData() {
+    localStorage.setItem("finance", JSON.stringify(data));
+}
+
+function render() {
+    let income=0, expense=0;
+
+    data.forEach(t=>{
+        t.type==="income"? income+=t.amount : expense+=t.amount;
+    });
+
+    balance.innerText="₹"+(income-expense);
+    incomeEl.innerText="₹"+income;
+    expenseEl.innerText="₹"+expense;
+
+    renderTable(data);
+    renderChart();
+    insights();
+}
+
+function renderTable(list) {
+    tbody.innerHTML="";
+    list.forEach((t,i)=>{
+        tbody.innerHTML+=`
+        <tr>
+            <td>${t.date}</td>
+            <td>${t.category}</td>
+            <td>₹${t.amount}</td>
+            <td>${t.type}</td>
+            <td>
+                <button class="btn-edit" onclick="edit(${i})">Edit</button>
+                <button class="btn-danger" onclick="del(${i})">Delete</button>
+            </td>
+        </tr>`;
+    });
+}
+
+function saveTransaction() {
+    let t = {
+        date: date.value,
+        category: category.value,
+        amount: Number(amount.value),
+        type: type.value
+    };
+
+    if(editIndex===null) data.push(t);
+    else data[editIndex]=t;
+
+    editIndex=null;
+    saveData();
+    render();
+}
+
+function edit(i) {
+    let t=data[i];
+    date.value=t.date;
+    category.value=t.category;
+    amount.value=t.amount;
+    type.value=t.type;
+    editIndex=i;
+}
+
+function del(i){
+    data.splice(i,1);
+    saveData();
+    render();
+}
+
+search.oninput = applyFilter;
+filter.onchange = applyFilter;
+
+function applyFilter() {
+    let s = search.value.toLowerCase();
+    let f = filter.value;
+
+    let filtered = data.filter(t =>
+        t.category.toLowerCase().includes(s) &&
+        (f==="all" || t.type===f)
+    );
+
+    renderTable(filtered);
+}
+
+
+function toggleDark(){
+    document.body.classList.toggle("dark");
+}
+
+function renderChart() {
+    let ctx = document.getElementById("pieChart").getContext("2d");
+    ctx.clearRect(0,0,300,300);
+
+    let map = {};
+    data.forEach(t=>{
+        if(t.type==="expense")
+            map[t.category]=(map[t.category]||0)+t.amount;
+    });
+
+    let total = Object.values(map).reduce((a,b)=>a+b,0);
+    let start=0;
+
+    Object.values(map).forEach(val=>{
+        let slice = (val/total)*2*Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(150,150);
+        ctx.arc(150,150,100,start,start+slice);
+        ctx.fillStyle = "#"+Math.floor(Math.random()*16777215).toString(16);
+        ctx.fill();
+        start+=slice;
+    });
+}
+
+
+function insights(){
+    let max=0, cat="";
+    data.forEach(t=>{
+        if(t.type==="expense" && t.amount>max){
+            max=t.amount;
+            cat=t.category;
+        }
+    });
+    document.getElementById("insights").innerText =
+        "Highest expense: "+cat+" ₹"+max;
+}
+
+
+role.onchange = ()=>{
+    adminPanel.style.display = role.value==="admin"?"block":"none";
+};
+
+
+let balance=document.getElementById("balance");
+let incomeEl=document.getElementById("income");
+let expenseEl=document.getElementById("expense");
+
+render();
+</script>
+
+</body>
+</html>
